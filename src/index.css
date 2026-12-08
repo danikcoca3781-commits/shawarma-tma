@@ -6,3 +6,19 @@
   --card: var(--tg-theme-secondary-bg-color, #f2f2f7);
 }
 body { background: var(--bg); color: var(--text); }
+.dish-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.dish-photo--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+  color: var(--hint);
+  font-size: 14px;
+}
