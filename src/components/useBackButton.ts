@@ -1,29 +1,20 @@
-export const tg = window.Telegram.WebApp;
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router';
+import { inTelegram, tg } from '../telegram';
 
-/** true — открыто внутри Telegram (есть подписанные данные пользователя). */
-export const inTelegram = tg.initData !== '';
+export function useBackButton(): void {
+  const navigate = useNavigate();
 
-export interface MockUser {
-  id: number;
-  first_name: string;
-  username?: string;
-}
+  useEffect(() => {
+    if (!inTelegram) return;
 
-export const devMock: { user: MockUser | null } = { user: null };
+    const back = () => navigate(-1);
+    tg.BackButton.show();
+    tg.BackButton.onClick(back);
 
-export function authHeader(): string | null {
-  if (inTelegram) return `tma ${tg.initData}`;
-  if (import.meta.env.DEV && devMock.user)
-    return `mock ${encodeURIComponent(JSON.stringify(devMock.user))}`;
-  return null; // вне Telegram и без мока — не авторизованы
-}
-
-export function hapticLight(): void {
-  if (!inTelegram) return;
-  tg.HapticFeedback?.impactOccurred('light');
-}
-
-export function hapticSuccess(): void {
-  if (!inTelegram) return;
-  tg.HapticFeedback?.notificationOccurred('success');
+    return () => {
+      tg.BackButton.offClick(back);
+      tg.BackButton.hide();
+    };
+  }, [navigate]);
 }

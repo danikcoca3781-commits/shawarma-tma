@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, Route, Routes, useParams } from 'react-router';
+import { Link, Navigate, Route, Routes, useParams } from 'react-router';
 import { apiFetch } from './api';
 import { CartProvider, useCart } from './cart';
+import { AdminMenuPage } from './pages/AdminMenuPage';
+import { AdminOrdersPage } from './pages/AdminOrdersPage';
+import { CartPage } from './pages/CartPage';
+import { ItemPage } from './pages/ItemPage';
+import { MenuPage } from './pages/MenuPage';
+import { OrderPage } from './pages/OrderPage';
+import { OrdersPage } from './pages/OrdersPage';
+
+function OrderRoute() {
+  const { id } = useParams();
+  return <OrderPage key={id} orderId={id ?? ''} />;
+}
 
 interface MeUser {
   id: number;
@@ -14,87 +26,88 @@ interface MeResponse {
   user: MeUser;
 }
 
-function ItemRoute() {
-  const { id } = useParams();
-  return <section>Карточка блюда: {id}</section>;
-}
-
-function OrderRoute() {
-  const { id } = useParams();
-  return <section>Заказ: {id}</section>;
-}
-
 function AppContent() {
   const { totalQty } = useCart();
   const [user, setUser] = useState<MeUser | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const loadMe = useCallback(async () => {
+  const reloadMe = useCallback(() => {
     setLoading(true);
     setError(null);
-    try {
-      const data = await apiFetch<MeResponse>('/api/me');
-      setUser(data.user);
-    } catch (err: unknown) {
-      setUser(null);
-      setError(err instanceof Error ? err.message : 'Ошибка загрузки профиля');
-    } finally {
-      setLoading(false);
-    }
+    setReloadKey((k) => k + 1);
   }, []);
 
   useEffect(() => {
-    void loadMe();
-  }, [loadMe]);
+    let alive = true;
+
+    apiFetch<MeResponse>('/api/me')
+      .then((data) => {
+        if (!alive) return;
+        setUser(data.user);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setUser(null);
+        setError(err instanceof Error ? err.message : 'Ошибка загрузки профиля');
+      })
+      .finally(() => {
+        if (!alive) return;
+        setLoading(false);
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, [reloadKey]);
 
   return (
-    <main>
-      <h1>Шаверма</h1>
+    <main className="app-shell">
+      <header className="app-header">
+        <h1 className="app-title">Шаверма</h1>
+        {!loading && !error && (
+          <nav className="app-nav">
+            <Link to="/">Меню</Link>
+            <Link to="/cart">Корзина ({totalQty})</Link>
+            <Link to="/orders">Заказы</Link>
+            {user?.isAdmin && (
+              <>
+                <Link to="/admin">Оператор</Link>
+                <Link to="/admin/menu">Меню оператора</Link>
+              </>
+            )}
+          </nav>
+        )}
+      </header>
 
-      {loading && <p>Загрузка...</p>}
+      {loading && <p className="status-msg">Загрузка...</p>}
 
       {!loading && error && (
-        <div>
+        <div className="error-box">
           <p>{error}</p>
-          <button type="button" onClick={() => void loadMe()}>
+          <button type="button" className="btn" onClick={reloadMe}>
             Повторить
           </button>
         </div>
       )}
 
       {!loading && !error && (
-        <>
-          <nav>
-            <Link to="/">Меню</Link>
-            {' | '}
-            <Link to="/cart">Корзина ({totalQty})</Link>
-            {' | '}
-            <Link to="/orders">Заказы</Link>
-            {user?.isAdmin && (
-              <>
-                {' | '}
-                <Link to="/admin">Оператор</Link>
-                {' | '}
-                <Link to="/admin/menu">Меню оператора</Link>
-              </>
-            )}
-          </nav>
-
-          <Routes>
-            <Route path="/" element={<section>Меню</section>} />
-            <Route path="/item/:id" element={<ItemRoute />} />
-            <Route path="/cart" element={<section>Корзина</section>} />
-            <Route path="/orders" element={<section>Заказы</section>} />
-            <Route path="/orders/:id" element={<OrderRoute />} />
-            {user?.isAdmin && (
-              <>
-                <Route path="/admin" element={<section>Оператор</section>} />
-                <Route path="/admin/menu" element={<section>Управление меню</section>} />
-              </>
-            )}
-          </Routes>
-        </>
+        <Routes>
+          <Route path="/" element={<MenuPage />} />
+          <Route path="/item/:id" element={<ItemPage />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/orders/:id" element={<OrderRoute />} />
+          {user?.isAdmin && (
+            <>
+              <Route path="/admin" element={<AdminOrdersPage />} />
+              <Route path="/admin/menu" element={<AdminMenuPage />} />
+            </>
+          )}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       )}
     </main>
   );
