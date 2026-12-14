@@ -1,32 +1,52 @@
-# React + TypeScript + Vite
+Шаверма — Telegram Mini App
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Мини-приложение для заказа шавермы в Telegram: меню, корзина, оформление доставки или самовывоза, отслеживание статуса с уведомлениями от бота и экран оператора (меню + заказы). Роль оператора выдаётся сервером по `ADMIN_IDS` после проверки `initData`.
 
-Currently, two official plugins are available:
+- Бот: `https://t.me/goryachiy_lavash_bot/app` *(заменить на username продакшн-бота)
+- Production: `https://shawarma-tma.vercel.app`
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Стек
 
-## React Compiler
+- Vite + React + TypeScript + React Router
+- `telegram-web-app.js` + `@types/telegram-web-app`
+- Vercel Functions (`/api`) + `@tma.js/init-data-node`
+- Postgres (Neon, `@neondatabase/serverless`)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Переменные окружения
 
-## Expanding the Oxlint configuration
+- `BOT_TOKEN` — токен бота (только сервер, на Vercel как Secret)
+- `ADMIN_IDS` — Telegram ID операторов через запятую
+- `DATABASE_URL` — строка подключения к Neon (для API)
+- `DATABASE_URL_UNPOOLED` — прямое подключение к Neon (для миграций)
+- `ALLOW_MOCK_AUTH=1` — включает `?mock=` локально 
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+Локальный запуск
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm i
+npx vercel link
+npx vercel env pull .env   # дописать в .env: BOT_TOKEN, ADMIN_IDS, ALLOW_MOCK_AUTH=1
+npm run db:migrate && npm run db:seed
+npx vercel dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+В браузере: `http://localhost:3000/?mock=client` или `?mock=admin` (плюс `&theme=dark`, сброс `?mock=off`).
+
+API
+
+Авторизация через `Authorization: tma <initData>` (локально с `ALLOW_MOCK_AUTH=1` — `mock`).
+
+- `GET /api/me` — текущий пользователь и `isAdmin`
+- `GET /api/menu` — меню (`?all=1` со скрытыми позициями — только оператор)
+- `GET /api/orders` — свои заказы (`?scope=all&status=` — все заказы для оператора)
+- `POST /api/orders` — создание заказа (цены и сумма считаются на сервере)
+- `GET /api/orders/:id` — заказ по id (чужой → `404`)
+- `PATCH /api/orders/:id` — смена статуса (оператор) или отмена своего `new` (клиент)
+- `POST /api/admin/categories`, `PATCH /api/admin/categories/:id` — категории (оператор)
+- `POST /api/admin/items`, `PATCH /api/admin/items/:id` — блюда, цены, наличие, скрытие (оператор)
+
+Бонусы
+
+- Виброотклик (`HapticFeedback`) на действиях
+- Подтверждение отмены заказа через `showConfirm`
+- Отмена нового заказа со стороны клиента
