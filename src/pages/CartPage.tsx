@@ -15,8 +15,35 @@ import {
 import type { CreateOrderPayload, DeliveryType, MenuResponse, OrderResponse } from '../types';
 
 const PHONE_REGEX = /^\+?\d{10,15}$/;
+const MAX_PHONE_DIGITS = 15;
+const MAX_PHONE_LENGTH = 24;
 const MIN_ADDRESS_LENGTH = 5;
+const MAX_ADDRESS_LENGTH = 300;
 const MAX_COMMENT_LENGTH = 500;
+
+function sanitizePhoneInput(raw: string): string {
+  let result = '';
+  let digitCount = 0;
+
+  for (const ch of raw) {
+    if (ch === '+' && result.length === 0) {
+      result += ch;
+      continue;
+    }
+    if (ch >= '0' && ch <= '9') {
+      if (digitCount < MAX_PHONE_DIGITS) {
+        result += ch;
+        digitCount += 1;
+      }
+      continue;
+    }
+    if (result.length > 0 && (ch === ' ' || ch === '-' || ch === '(' || ch === ')')) {
+      result += ch;
+    }
+  }
+
+  return result;
+}
 
 function scrollFieldIntoView(event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>): void {
   event.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -109,9 +136,13 @@ export function CartPage() {
       errs.push(`Укажите адрес доставки (минимум ${MIN_ADDRESS_LENGTH} символов)`);
     }
 
+    if (deliveryType === 'delivery' && address.trim().length > MAX_ADDRESS_LENGTH) {
+      errs.push(`Адрес доставки не должен превышать ${MAX_ADDRESS_LENGTH} символов`);
+    }
+
     const normalizedPhone = phone.replace(/[^\d+]/g, '');
     if (!PHONE_REGEX.test(normalizedPhone)) {
-      errs.push('Укажите корректный номер телефона (10–15 цифр)');
+      errs.push('Укажите корректный номер телефона (например, +373 777 12-345 — 10–15 цифр)');
     }
 
     if (comment.trim().length > MAX_COMMENT_LENGTH) {
@@ -293,6 +324,7 @@ export function CartPage() {
             <input
               type="text"
               className="field__input"
+              maxLength={MAX_ADDRESS_LENGTH}
               placeholder="Улица, дом, подъезд, квартира"
               value={address}
               onFocus={scrollFieldIntoView}
@@ -310,12 +342,14 @@ export function CartPage() {
             <input
               type="tel"
               inputMode="tel"
+              autoComplete="tel"
+              maxLength={MAX_PHONE_LENGTH}
               className="field__input"
-              placeholder="+7 999 123-45-67"
+              placeholder="+373 777 12-345"
               value={phone}
               onFocus={scrollFieldIntoView}
               onChange={(e) => {
-                setPhone(e.target.value);
+                setPhone(sanitizePhoneInput(e.target.value));
                 if (validationErrors.length > 0) setValidationErrors([]);
               }}
             />
@@ -325,7 +359,7 @@ export function CartPage() {
                 className="btn btn--secondary"
                 onClick={() =>
                   requestPhoneContact((tgPhone) => {
-                    setPhone(tgPhone);
+                    setPhone(sanitizePhoneInput(tgPhone));
                     setValidationErrors([]);
                   })
                 }
