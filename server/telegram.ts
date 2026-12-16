@@ -30,34 +30,56 @@ function formatNotificationText(
   }
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
 function formatNewOrderText(order: OrderDto): string {
-  const itemsLines = order.items.map(
-    (item) => `• ${item.name} × ${item.qty} — ${item.price * item.qty} ₽`
-  );
+  const deliveryBadge =
+    order.deliveryType === 'delivery' ? '🛵 <b>Доставка</b>' : '🏃 <b>Самовывоз</b>';
+
+  const itemsBlock = order.items
+    .map(
+      (item) =>
+        `${escapeHtml(item.name)} <b>× ${item.qty}</b> — ${item.price * item.qty} ₽`
+    )
+    .join('\n');
+
   const customer = order.tgUsername
-    ? `${order.customerName} (@${order.tgUsername})`
-    : order.customerName;
-  const delivery =
-    order.deliveryType === 'delivery'
-      ? `Доставка: ${order.address ?? 'адрес не указан'}`
-      : 'Самовывоз';
+    ? `${escapeHtml(order.customerName)} (@${escapeHtml(order.tgUsername)})`
+    : escapeHtml(order.customerName);
 
   const lines = [
-    `Новый заказ №${order.id} · ${order.total} ₽`,
-    ...itemsLines,
-    `Клиент: ${customer}`,
-    `Телефон: ${order.phone}`,
-    delivery,
+    `🔥 <b>Новый заказ №${order.id} · ${order.total} ₽</b>`,
+    deliveryBadge,
+    '',
+    '<b>Состав заказа:</b>',
+    `<blockquote>${itemsBlock}</blockquote>`,
   ];
 
   if (order.comment) {
-    lines.push(`Комментарий: ${order.comment}`);
+    lines.push('', `⚠️ <b>Комментарий:</b> ${escapeHtml(order.comment)}`);
   }
+
+  lines.push('');
+
+  if (order.deliveryType === 'delivery') {
+    lines.push(`📍 ${escapeHtml(order.address ?? 'Адрес не указан')}`);
+  }
+
+  lines.push(`👤 ${customer}`, `📞 ${escapeHtml(order.phone)}`);
 
   return lines.join('\n');
 }
 
-async function sendTelegramMessage(chatId: number, text: string): Promise<string | null> {
+async function sendTelegramMessage(
+  chatId: number,
+  text: string,
+  parseMode?: 'HTML'
+): Promise<string | null> {
   const botToken = process.env.BOT_TOKEN?.trim();
   if (!botToken) {
     return 'BOT_TOKEN не задан на сервере';
@@ -70,6 +92,7 @@ async function sendTelegramMessage(chatId: number, text: string): Promise<string
       body: JSON.stringify({
         chat_id: chatId,
         text,
+        ...(parseMode ? { parse_mode: parseMode } : {}),
       }),
       signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
     });
@@ -89,8 +112,8 @@ async function sendTelegramMessage(chatId: number, text: string): Promise<string
 }
 
 /**
- * Sends a Telegram bot message about order status change.
- * Returns null on success or an error description string on failure; never throws.
+ * Отправляет сообщение в Telegram-бот об изменении статуса заказа.
+ * Возвращает null при успехе или строку с описанием ошибки при неудаче; никогда не выбрасывает исключение.
  */
 export async function sendOrderStatusNotification(params: {
   tgUserId: number;
@@ -103,8 +126,8 @@ export async function sendOrderStatusNotification(params: {
 }
 
 /**
- * Notifies all operators from ADMIN_IDS about a newly created order.
- * Logs delivery failures without throwing so order creation always succeeds.
+ * Уведомляет всех операторов из ADMIN_IDS о новом созданном заказе.
+ * Логирует ошибки доставки, не выбрасывая исключение, чтобы создание заказа всегда проходило успешно.
  */
 export async function sendNewOrderAdminNotification(
   order: OrderDto,
@@ -120,7 +143,7 @@ export async function sendNewOrderAdminNotification(
   const text = formatNewOrderText(order);
   await Promise.all(
     uniqueIds.map(async (adminId) => {
-      const error = await sendTelegramMessage(adminId, text);
+      const error = await sendTelegramMessage(adminId, text, 'HTML');
       if (error) {
         console.warn(`Не удалось уведомить оператора ${adminId} о заказе №${order.id}: ${error}`);
       }
