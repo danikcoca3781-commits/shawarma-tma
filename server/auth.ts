@@ -23,7 +23,7 @@ export function mockAuthAllowed(req: Request): boolean {
   return process.env.ALLOW_MOCK_AUTH === '1' && vercelEnv === 'development' && local;
 }
 
-function getAdminIds(): Set<number> {
+export function getAdminIds(): Set<number> {
   const raw = process.env.ADMIN_IDS ?? '';
   const ids = raw
     .split(',')

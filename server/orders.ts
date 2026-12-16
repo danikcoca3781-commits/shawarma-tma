@@ -1,7 +1,7 @@
-import type { AuthUser } from './auth.js';
+import { getAdminIds, type AuthUser } from './auth.js';
 import { sql } from './db.js';
 import { HttpError } from './errors.js';
-import { sendOrderStatusNotification } from './telegram.js';
+import { sendNewOrderAdminNotification, sendOrderStatusNotification } from './telegram.js';
 
 export type DeliveryType = 'pickup' | 'delivery';
 export type OrderStatus =
@@ -322,7 +322,9 @@ export async function createOrder(user: AuthUser, body: unknown): Promise<OrderD
   `) as Array<Record<string, unknown>>;
 
   const items = Array.isArray(createdRow.items) ? (createdRow.items as OrderItemDto[]) : [];
-  return mapOrderRow(createdRow, items);
+  const order = mapOrderRow(createdRow, items);
+  await sendNewOrderAdminNotification(order, getAdminIds());
+  return order;
 }
 
 export async function getOrderById(id: number, user: AuthUser): Promise<OrderDto> {

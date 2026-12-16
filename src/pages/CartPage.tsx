@@ -325,7 +325,7 @@ export function CartPage() {
               type="text"
               className="field__input"
               maxLength={MAX_ADDRESS_LENGTH}
-              placeholder="Улица, дом, подъезд, квартира"
+              placeholder="Город, улица, дом, подъезд, квартира"
               value={address}
               onFocus={scrollFieldIntoView}
               onChange={(e) => {
